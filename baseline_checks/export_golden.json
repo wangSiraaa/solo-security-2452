@@ -1,0 +1,23 @@
+{
+  "hashes": {
+    "samples/60/0.wav": "bf02181a7925276cd9e36c798df3fe503995e138ffca0c48cc29059c25a05e17",
+    "samples/60/1.wav": "f75f0aedb7b3890c8cff2568277fb5bf56ca0c559f48c64521ab814ef6034d62",
+    "samples/60/bridge_0_1.wav": "a018a6da984cb85831b2f53c4cb3cbb6f45275e43a2e956bf17c791f60c9dd15"
+  },
+  "license": {
+    "contract_range": [
+      55,
+      72
+    ],
+    "max_cents_shift": 50.0,
+    "name": "golden",
+    "notes": {
+      "60": [
+        0,
+        1
+      ]
+    },
+    "original_samples": [],
+    "tails": []
+  }
+}

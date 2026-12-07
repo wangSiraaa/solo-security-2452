@@ -21,9 +21,40 @@ glock/
   analysis.py    两根琴条录音分析（基音、泛音列、衰减）
   workbench.py   拍频判断、重调决策、练习伴奏合成
   reader.py      普通 WAV 读器：单音频差/衰减对比 + 合响数拍
+  delegation.py  音色授权岗：代签范围、依赖账、提交逐次确认、回查口
   cli.py         命令行入口
-tests/           19 个 unittest（含一条完整端到端叙事）
+tests/           30 个 unittest（含一条完整端到端叙事）
+baseline_checks/ 早版工作树基线（旧导出金色哈希 + 撤层 / 授权检查）
 ```
+
+## 音色授权岗（代签范围与依赖账）
+
+`delegation.py` 把“接力编课”的授权链做成可哈希复核的模型：
+
+- **委托 `Delegation`**：本馆（原出借许可持有人）出给代签老师的临时代签权，
+  绑定 `representees`（可代表的编课人）、`lessons`、力度范围 / 显式层白名单。
+  一次性委托签一次即用尽。
+- **不能顺手转给接班人**：代签人必须等于委托 `delegate` 且当前 `on_duty`；
+  换班人未经本馆重新出委托一律 `pending_redelegation`。
+- **材料边界看实际交付**：`MaterialCatalog` 同时校验工厂放行表、本次许可、
+  委托力度范围与撤层记录。同一来源里“已放行键层”也可能因本次许可或委托
+  范围而不进这次借用。
+- **依赖账**：`ingest_export` 吃进路线 A 清单，登记层片段与过渡片段的来源
+  哈希与 `derived_from` 派生来路。
+- **撤层可核依据**：`withdraw_layer` 给出受影响的片段 / 签署，区分撤层前已
+  确认（追认合法）与未确认（须重新委托）。
+- **提交时逐次确认**（本方案的“实现一路”）：先 `issue` 再在 `confirm` 时
+  以实际委托为准确认；撤回后、离岗后、撤层后的签署都会被挂起。
+- **回查口**：`recheck` 重算证词并核对磁盘上的实发片段哈希，篡改即报。
+- **身份进证词**：证词里含代签人、被代表者、课号、**当班资格**与片段来源
+  哈希——“获准委托换一层”或“同样来路换值班资格”都会产出不同的真实课件。
+- **编课人入口 `LessonAuthorEntry`**：掌当班身份、各课允许变更与已上交锁定
+  内容；`submit` 消费授权完成实际签署，`arrangements(lesson)` 让下一端按课号
+  取到 `usable` / `suspended`，并区分 `pending_redelegation` 与
+  `lesson_not_changeable`。
+
+早版母库/导出逻辑未被改动：`baseline_checks/old_export_regression.py` 对照
+从 `glock-v1-early` 工作树生成的金色哈希，逐条相同。
 
 ## 授权模型如何落地
 

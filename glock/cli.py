@@ -7,6 +7,7 @@
   workbench    对两根琴条录音做调律判断并合成伴奏
   reader       普通 WAV 读器对比报告
   retune       对 B 路片段做限域移频
+  delegation   演示一次代签委托：签署 → 撤层影响账 → 回查
 """
 from __future__ import annotations
 
@@ -62,6 +63,19 @@ def main(argv=None) -> int:
     rt.add_argument("out_wav")
     rt.add_argument("cents", type=float)
     rt.add_argument("--max-shift", type=float, default=50.0)
+
+    dg = sub.add_parser("delegation", help="演示代签委托的签署/撤层/回查")
+    dg.add_argument("bank_root")
+    dg.add_argument("license_json")
+    dg.add_argument("export_dir", help="已导出的路线 A 目录（用作实际交付）")
+    dg.add_argument("--holder", default="training_hall")
+    dg.add_argument("--delegate", default="lin")
+    dg.add_argument("--representee", default="course_lead")
+    dg.add_argument("--lesson", default="lesson_2")
+    dg.add_argument("--note", type=int, default=60)
+    dg.add_argument("--layer", type=int, default=0)
+    dg.add_argument("--revoke-layer", type=int, default=None,
+                    help="撤掉的力度层（默认演示撤回同层）")
 
     args = p.parse_args(argv)
 
@@ -130,6 +144,40 @@ def main(argv=None) -> int:
         shifted = exporter.retune_segment(data, args.cents, args.max_shift)
         write_wav(args.out_wav, sr, shifted)
         print("retuned:", args.out_wav)
+        return 0
+
+    if args.cmd == "delegation":
+        from . import delegation
+        lic = bank.License.load(args.license_json)
+        meta = bank.load_bank_meta(args.bank_root)
+        cat = delegation.MaterialCatalog.from_meta(meta, lic)
+        post = delegation.AuthorizationPost(lic, cat, args.holder)
+        with open(os.path.join(args.export_dir, "manifest.json"),
+                  encoding="utf-8") as f:
+            manifest = json.load(f)
+        post.ingest_export(manifest, export_dir=args.export_dir)
+        post.register_delegation(delegation.Delegation(
+            delegation_id="demo", principal=args.holder,
+            delegate=args.delegate,
+            representees=frozenset({args.representee}),
+            lessons=frozenset({args.lesson})))
+        post.set_duty(args.delegate, "guest_lecturer")
+        entry = delegation.LessonAuthorEntry(post, args.delegate)
+        entry.set_policy(args.lesson, allowed_changes={"retune", "rearrange"})
+        arr = entry.submit(delegation_id="demo", lesson_id=args.lesson,
+                           representee=args.representee, change="retune",
+                           notes=[args.note],
+                           layers={args.note: [args.layer]})
+        rev = args.layer if args.revoke_layer is None else args.revoke_layer
+        audit = post.withdraw_layer(args.note, rev)
+        recheck = entry.recheck(arr, export_dir=args.export_dir)
+        print(json.dumps({
+            "arrangement": str(arr),
+            "delivered_attestation": arr.delivered and
+            arr.delivered.get("attestation"),
+            "withdrawal_audit": audit,
+            "recheck": recheck,
+        }, ensure_ascii=False, indent=2, sort_keys=True))
         return 0
 
     return 1
